@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Claude Board Feed",
+  "version": "1.0.0",
+  "description": "Once a day, copies the titles and dates of your Claude chats and projects to your private Claude Board repository. Read-only. Never reads what is inside your chats.",
+  "permissions": ["alarms", "storage", "scripting"],
+  "host_permissions": ["https://claude.ai/*", "https://api.github.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Claude Board Feed" },
+  "icons": { "16": "icon-16.png", "48": "icon-48.png", "128": "icon-128.png" }
+}

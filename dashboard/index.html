@@ -253,7 +253,7 @@
   .act {
     height: 34px; min-width: 34px; padding: 0 10px; border-radius: 10px; border: 0; background: transparent; color: var(--ink-2);
     display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 550;
-    transition: background .15s, color .15s, transform .12s;
+    transition: background .15s, color .15s, transform .12s; white-space: nowrap; text-decoration: none;
   }
   .act:hover { background: var(--bg-2); color: var(--ink); }
   .act:active { transform: scale(.93); }
@@ -264,6 +264,14 @@
   @media (max-width: 380px) { .act .lbl { display: none; } }
   .act-push { margin-left: auto; }
 
+  .card.is-new { border-style: dashed; border-color: color-mix(in oklab, var(--c, var(--accent)) 45%, var(--line)); }
+  .bulk { display: flex; gap: 6px; margin: -4px 0 12px; }
+  .warn-chip {
+    display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-top: 18px;
+    background: color-mix(in oklab, var(--warn) 14%, var(--card)); border: 1px solid color-mix(in oklab, var(--warn) 40%, var(--line));
+    padding: 10px 14px; border-radius: 12px;
+  }
+  .warn-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
   .card.flash { animation: flash .7s ease; }
   @keyframes flash { 30% { border-color: var(--ok); box-shadow: 0 0 0 4px color-mix(in oklab, var(--ok) 25%, transparent); } }
 
@@ -474,22 +482,22 @@
 <dialog class="sheet" id="settingsSheet">
   <form method="dialog" id="settingsForm" autocomplete="off">
     <div class="grab"></div>
-    <h3>Sync &amp; backup</h3>
+    <h3>Sync, Claude list &amp; backup</h3>
     <div class="help">
-      Your board is saved on this device. To see the same board on your <b>Android phone</b> and your <b>Mac</b>, turn on sync below.
-      It uses a private GitHub Gist as storage. Create a token at
-      <a href="https://github.com/settings/tokens/new?scopes=gist&description=Claude%20Board" target="_blank" rel="noopener">github.com/settings/tokens</a>
-      with only the <b>gist</b> scope ticked, and paste it on each device.
+      Your board syncs between your <b>Android phone</b> and your <b>Mac</b> through a <b>private GitHub repository</b> that only you can open.
+      Once a day, the Claude Board Feed extension on your Mac adds the titles and dates of your Claude chats and projects to the same repository, and the morning email reads from it.
+      <a href="https://github.com/drtylee21/drtylee21.github.io/tree/main/extension#readme" target="_blank" rel="noopener">Setup guide</a>
     </div>
     <div class="field">
-      <span>GitHub token (gist scope)</span>
-      <input class="input" name="token" type="password" placeholder="ghp_…" autocomplete="off">
+      <span>Data repository <small>— owner/name</small></span>
+      <input class="input" name="repo" placeholder="drtylee21/claude-board-data" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
     <div class="field">
-      <span>Gist ID <small>— leave empty on the first device; copy it to the second</small></span>
-      <input class="input" name="gist" placeholder="created automatically">
+      <span>GitHub token <small>— fine-grained, Contents: read &amp; write, on that repository only</small></span>
+      <input class="input" name="token" type="password" placeholder="github_pat_…" autocomplete="off">
     </div>
     <div class="muted-line" id="syncStatus">Sync is off.</div>
+    <div class="muted-line" id="feedStatus"></div>
     <div class="sheet-foot">
       <button type="button" class="btn" id="syncNow">Save &amp; sync now</button>
       <button type="button" class="btn ghost danger" id="syncOff">Turn off</button>
@@ -596,6 +604,7 @@
 
   function card(i) {
     const inactive = i.status === 'inactive';
+    const isNew = i.status === 'new';
     const f = freshness(i.touched);
     const url = safeUrl(i.url);
     const titleHtml = url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title);
@@ -603,7 +612,7 @@
     return `
     <div class="swipe" data-id="${i.id}">
       <div class="swipe-bg"><span class="r">${icon('check', 18)} Worked on it</span><span class="l">${swipeLeft}</span></div>
-      <article class="card ${inactive ? 'inactive' : ''}" style="--c:${esc(i.color || COLORS[0])}">
+      <article class="card ${inactive ? 'inactive' : ''} ${isNew ? 'is-new' : ''}" style="--c:${esc(i.color || COLORS[0])}">
         <div class="row1">
           <div class="type" title="${i.type === 'project' ? 'Project' : 'Chat'}">${icon(i.type === 'project' ? 'folder' : 'chat', 17)}</div>
           <div class="title-wrap">
@@ -617,20 +626,35 @@
         </div>
         ${i.note ? `<p class="note"><b>Next:</b> ${esc(i.note)}</p>` : ''}
         <div class="actions">
-          ${url ? `<a class="act primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="open" title="Open in Claude">${icon('open')}<span class="lbl">Open</span></a>` : ''}
+          ${isNew ? newActions(url) : `${url ? `<a class="act primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="open" title="Open in Claude">${icon('open')}<span class="lbl">Open</span></a>` : ''}
           ${inactive ? '' : `<button class="act" data-act="touch" title="Mark as worked on today">${icon('check')}<span class="lbl">Done today</span></button>`}
           <span class="act-push"></span>
           ${inactive ? '' : `<button class="act ${i.pinned ? 'on' : ''}" data-act="pin" title="${i.pinned ? 'Unpin' : 'Pin as focus'}" aria-label="Pin">${icon(i.pinned ? 'pin-f' : 'pin')}</button>`}
           <button class="act" data-act="toggle" title="${inactive ? 'Bring back to active' : 'Move to inactive pile'}" aria-label="${inactive ? 'Reactivate' : 'Move to inactive'}">${icon(inactive ? 'sun' : 'moon')}</button>
-          <button class="act" data-act="edit" title="Edit" aria-label="Edit">${icon('edit')}</button>
+          <button class="act" data-act="edit" title="Edit" aria-label="Edit">${icon('edit')}</button>`}
         </div>
       </article>
     </div>`;
   }
 
+  function newActions(url) {
+    return `${url ? `<a class="act" href="${esc(url)}" target="_blank" rel="noopener" data-act="open" title="Open in Claude">${icon('open')}<span class="lbl">Open</span></a>` : ''}
+      <span class="act-push"></span>
+      <button class="act primary" data-act="track" title="Add to your active board">${icon('check')}<span class="lbl">Track</span></button>
+      <button class="act" data-act="shelve" title="Put in the inactive pile">${icon('moon')}<span class="lbl">Not now</span></button>
+      <button class="act" data-act="skip" title="Hide it. It comes back if you work on it again in Claude">Skip</button>`;
+  }
+
+  function feedBanner() {
+    if (!syncOn() || !feedInfo || !feedInfo.synced) return '';
+    const days = Math.floor((now() - feedInfo.synced) / DAY);
+    if (days < 2) return '';
+    return `<div class="warn-chip"><i></i>Your Mac hasn't sent a Claude list for ${days} days. Open Chrome on your Mac and check the Claude Board Feed extension.</div>`;
+  }
+
   function render() {
     stats();
-    const all = live();
+    const all = live().filter(i => i.status !== 'ignored');
     const main = $('#main');
     if (!all.length) {
       main.innerHTML = `
@@ -649,7 +673,13 @@
     const inactive = all.filter(i => i.status === 'inactive' && matches(i)).sort(sorter);
     const pinned = active.filter(i => i.pinned), rest = active.filter(i => !i.pinned);
 
-    let html = '';
+    const fresh = all.filter(i => i.status === 'new' && matches(i)).sort((a, b) => b.touched - a.touched);
+
+    let html = feedBanner();
+    if (fresh.length) html += `<section class="group"><div class="group-head"><h2>New from Claude</h2><span class="count">${fresh.length}</span>
+        <span class="hint">${feedInfo && feedInfo.synced ? 'List from ' + ago(feedInfo.synced) : ''}</span></div>
+      <div class="bulk"><button class="act primary" data-bulk="track">${icon('check')}<span class="lbl">Track all</span></button><button class="act" data-bulk="skip">Skip all</button></div>
+      <div class="grid">${fresh.map(card).join('')}</div></section>`;
     if (pinned.length) html += `<section class="group"><div class="group-head"><h2>Focus</h2><span class="count">${pinned.length}</span></div><div class="grid">${pinned.map(card).join('')}</div></section>`;
     html += `<section class="group"><div class="group-head"><h2>${ui.staleOnly ? 'Needs attention' : 'Active'}</h2><span class="count">${rest.length}</span>
       ${ui.staleOnly ? `<button class="act" data-clear-stale style="margin-left:auto">Show all</button>` : `<span class="hint">${matchMedia('(hover:none)').matches ? 'Swipe ← to shelve' : ''}</span>`}</div>
@@ -683,6 +713,9 @@
       else update(id, { status: 'active', touched: now() }, `“${trim(it.title)}” is active again`);
     },
     edit: id => openEdit(find(id)),
+    track: id => update(id, { status: 'active' }, `Now tracking “${trim(find(id).title)}”`),
+    shelve: id => update(id, { status: 'inactive' }, `“${trim(find(id).title)}” is in the inactive pile`),
+    skip: id => update(id, { status: 'ignored', ignoredAt: now() }, 'Skipped. It comes back if you work on it again in Claude'),
     open: id => { const it = find(id); if (it.status === 'active') { it.touched = now(); it.updated = now(); save(); setTimeout(render, 300); } },
   };
   const trim = s => s.length > 28 ? s.slice(0, 26) + '…' : s;
@@ -776,6 +809,17 @@
       return;
     }
     if (e.target.closest('.title a')) { actions.open(e.target.closest('.swipe').dataset.id); return; }
+    const bk = e.target.closest('[data-bulk]');
+    if (bk) {
+      const snap = JSON.stringify(items), t = now(), track = bk.dataset.bulk === 'track';
+      let n = 0;
+      for (const i of live()) if (i.status === 'new' && matches(i)) {
+        n++; Object.assign(i, track ? { status: 'active' } : { status: 'ignored', ignoredAt: t }, { updated: t });
+      }
+      save(); render();
+      toast(`${track ? 'Tracking' : 'Skipped'} ${n} item${n === 1 ? '' : 's'}`, () => { items = JSON.parse(snap); items.forEach(i => i.updated = now()); save(); render(); });
+      return;
+    }
     if (e.target.closest('#pileBtn')) { ui.pileOpen = !ui.pileOpen; saveUI(); render(); return; }
     if (e.target.closest('[data-clear-stale]')) { ui.staleOnly = false; saveUI(); render(); return; }
     const em = e.target.closest('[data-empty]');
@@ -810,7 +854,7 @@
   let sw = null;
   $('#main').addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || e.target.closest('button, a')) return;
-    const wrap = e.target.closest('.swipe'); if (!wrap) return;
+    const wrap = e.target.closest('.swipe'); if (!wrap || wrap.querySelector('.is-new')) return;
     sw = { wrap, card: wrap.querySelector('.card'), bg: wrap.querySelector('.swipe-bg'), x: e.clientX, y: e.clientY, dx: 0, locked: null };
   });
   addEventListener('pointermove', e => {
@@ -863,54 +907,112 @@
     toast('Examples loaded. Delete them any time from Edit.');
   }
 
-  // ---------- sync (GitHub Gist) ----------
-  const FILE = 'claude-board.json';
+  // ---------- sync (private GitHub repository) ----------
+  // board.json — the board itself, written by this page on each of your devices.
+  // feed.json  — titles and dates of your Claude chats and projects, written once a day
+  //              by the Claude Board Feed extension on your Mac. This page only reads it.
+  const BOARD_FILE = 'board.json', FEED_FILE = 'feed.json';
+  const FEED_WINDOW = 14 * DAY; // only chats active in the last 14 days are offered as "new"
   const setSyncState = s => $('#settingsBtn').dataset.state = s;
   const syncStatus = m => $('#syncStatus').textContent = m;
-  const syncOn = () => !!sync.token;
+  const syncOn = () => !!(sync.token && sync.repo);
+  let feedInfo = load('claudeBoard.feedInfo', null);
+  const shas = {};
 
   function merge(remote) {
     const map = new Map(items.map(i => [i.id, i]));
     let changed = false;
     for (const r of remote || []) {
+      if (!r || typeof r.id !== 'string') continue;
       const l = map.get(r.id);
       if (!l || (r.updated || 0) > (l.updated || 0)) { map.set(r.id, r); changed = true; }
     }
     items = [...map.values()];
-    // forget tombstones older than 60 days
+    // forget deleted items after 60 days
     items = items.filter(i => !(i.deleted && now() - i.updated > 60 * DAY));
     return changed;
   }
 
-  async function gh(path, opts = {}) {
-    const res = await fetch('https://api.github.com' + path, {
-      ...opts,
-      headers: { 'Authorization': 'Bearer ' + sync.token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+  // Fold the daily Claude list into the board. Your own choices (active, inactive,
+  // pinned, notes, edited titles) are never overwritten — only Claude's title and date.
+  function applyFeed(feed) {
+    if (!feed || !Array.isArray(feed.items)) return false;
+    feedInfo = { synced: +feed.synced || 0, count: feed.items.length };
+    localStorage.setItem('claudeBoard.feedInfo', JSON.stringify(feedInfo));
+    const byCid = new Map(), byUrl = new Map();
+    for (const i of items) { if (i.cid) byCid.set(i.cid, i); if (i.url) byUrl.set(i.url, i); }
+    let changed = false;
+    for (const f of feed.items) {
+      if (!f || typeof f.cid !== 'string' || !/^[\w-]{8,64}$/.test(f.cid)) continue;
+      const type = f.type === 'project' ? 'project' : 'chat';
+      const url = safeUrl(f.url);
+      const title = String(f.title || '').trim().slice(0, 120) || (type === 'project' ? 'Untitled project' : 'Untitled chat');
+      const upd = +f.updated || 0;
+      const it = byCid.get(f.cid) || (url && byUrl.get(url));
+      if (it) {
+        if (it.deleted) continue;
+        const patch = {};
+        if (!it.cid) patch.cid = f.cid;
+        if (it.claudeTitle !== title) {
+          if (!it.claudeTitle || it.title === it.claudeTitle) patch.title = title;
+          patch.claudeTitle = title;
+        }
+        if (upd > (it.claudeUpdated || 0)) {
+          patch.claudeUpdated = upd;
+          if (upd > it.touched) patch.touched = upd;
+          if (it.status === 'ignored' && upd > (it.ignoredAt || 0)) patch.status = 'new';
+        }
+        if (Object.keys(patch).length) { Object.assign(it, patch, { updated: now() }); changed = true; }
+      } else {
+        const recent = now() - upd < FEED_WINDOW;
+        items.push({
+          id: 'c-' + f.cid, cid: f.cid, type, title, claudeTitle: title, url, note: '',
+          tag: String(f.project || '').slice(0, 24), color: type === 'project' ? COLORS[1] : COLORS[3],
+          pinned: false, status: recent ? 'new' : 'ignored', ignoredAt: recent ? 0 : now(),
+          created: +f.created || upd, touched: upd, claudeUpdated: upd, updated: now(),
+        });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  const b64e = str => {
+    const b = new TextEncoder().encode(str); let x = '';
+    for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return btoa(x);
+  };
+  const b64d = str => new TextDecoder().decode(Uint8Array.from(atob(str.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+  async function gh(file, opts = {}) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(sync.repo)) throw new Error('The data repository should look like owner/name.');
+    const res = await fetch(`https://api.github.com/repos/${sync.repo}/contents/${file}`, {
+      cache: 'no-store', ...opts,
+      headers: { 'Authorization': 'Bearer ' + sync.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
     });
-    if (!res.ok) throw new Error(res.status === 401 ? 'Token rejected (401). Check it has the gist scope.' : `GitHub error ${res.status}`);
+    if (res.status === 404 && !opts.method) return null; // file not created yet
+    if (!res.ok) {
+      const e = new Error(
+        res.status === 401 ? 'GitHub rejected the token (401).' :
+        res.status === 403 ? 'The token lacks permission (403). It needs Contents: read and write on the data repository.' :
+        res.status === 404 ? 'Data repository not found. Check its name, and that the token can access it.' :
+        (res.status === 409 || res.status === 422) ? 'conflict' : `GitHub error ${res.status}`);
+      e.conflict = res.status === 409 || res.status === 422;
+      throw e;
+    }
     return res.json();
   }
-
-  async function pull() {
-    if (!syncOn() || !sync.gist) return;
-    const g = await gh('/gists/' + sync.gist);
-    const f = g.files && g.files[FILE];
-    if (!f) return;
-    const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
-    const data = JSON.parse(text || '{}');
-    if (merge(data.items)) { save(false); render(); }
+  async function readFile(file) {
+    const j = await gh(file);
+    if (!j) { delete shas[file]; return null; }
+    shas[file] = j.sha;
+    return JSON.parse(b64d(j.content || '') || 'null');
   }
-
-  async function push() {
-    if (!syncOn()) return;
-    const body = JSON.stringify({ files: { [FILE]: { content: JSON.stringify({ v: 1, saved: now(), items }, null, 1) } } });
-    if (!sync.gist) {
-      const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'Claude Board data (private)', public: false, files: JSON.parse(body).files }) });
-      sync.gist = g.id; localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
-      $('#settingsForm').gist.value = g.id;
-    } else {
-      await gh('/gists/' + sync.gist, { method: 'PATCH', body });
-    }
+  async function writeFile(file, obj, message) {
+    const body = { message, content: b64e(JSON.stringify(obj, null, 1)) };
+    if (shas[file]) body.sha = shas[file];
+    const j = await gh(file, { method: 'PUT', body: JSON.stringify(body) });
+    shas[file] = j.content && j.content.sha;
   }
 
   let syncing = false, again = false;
@@ -919,37 +1021,52 @@
     if (syncing) { again = true; return; }
     syncing = true; setSyncState('busy'); syncStatus('Syncing…');
     try {
-      await pull(); await push();
+      const remote = await readFile(BOARD_FILE);
+      const before = JSON.stringify(remote && remote.items || null);
+      merge(remote && remote.items);
+      applyFeed(await readFile(FEED_FILE));
+      save(false); render();
+      if (JSON.stringify(items) !== before) {
+        try { await writeFile(BOARD_FILE, { v: 2, saved: now(), items }, 'Update board'); }
+        catch (e) { if (!e.conflict) throw e; again = true; } // another device saved first: sync again
+      }
       sync.last = now(); localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
-      setSyncState('ok'); syncStatus(`Synced ${new Date(sync.last).toLocaleTimeString()} · Gist ${sync.gist}`);
+      setSyncState('ok'); syncStatus(`Synced ${new Date(sync.last).toLocaleTimeString()} with ${sync.repo}`);
+      showFeedStatus();
     } catch (err) {
       setSyncState('err'); syncStatus('Sync failed: ' + err.message);
     } finally {
       syncing = false;
-      if (again) { again = false; fullSync(); }
+      if (again) { again = false; setTimeout(fullSync, 800); }
     }
   }
   let pushT;
-  function schedulePush() { if (!syncOn()) return; clearTimeout(pushT); pushT = setTimeout(fullSync, 1200); }
+  function schedulePush() { if (!syncOn()) return; clearTimeout(pushT); pushT = setTimeout(fullSync, 1500); }
+  function showFeedStatus() {
+    $('#feedStatus').textContent = !syncOn() ? '' :
+      feedInfo && feedInfo.synced ? `Claude list: ${feedInfo.count} items, sent by your Mac ${ago(feedInfo.synced)}.` :
+      'Claude list: nothing yet. Install the Claude Board Feed extension on your Mac.';
+  }
 
   const sForm = $('#settingsForm');
   $('#settingsBtn').addEventListener('click', () => {
-    sForm.token.value = sync.token; sForm.gist.value = sync.gist;
-    syncStatus(syncOn() ? (sync.last ? `Last synced ${ago(sync.last)} · Gist ${sync.gist}` : 'Sync is on.') : 'Sync is off.');
+    sForm.token.value = sync.token || ''; sForm.repo.value = sync.repo || 'drtylee21/claude-board-data';
+    syncStatus(syncOn() ? (sync.last ? `Last synced ${ago(sync.last)} with ${sync.repo}` : 'Sync is on.') : 'Sync is off.');
+    showFeedStatus();
     $('#settingsSheet').showModal();
   });
   $('#syncNow').addEventListener('click', () => {
-    sync.token = sForm.token.value.trim(); sync.gist = sForm.gist.value.trim();
+    sync.token = sForm.token.value.trim(); sync.repo = sForm.repo.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
     localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
-    if (!sync.token) return syncStatus('Paste a token first.');
+    if (!sync.token || !sync.repo) return syncStatus('Fill in both the data repository and the token.');
     fullSync();
   });
   $('#syncOff').addEventListener('click', () => {
-    sync = { token: '', gist: sync.gist, last: 0 }; localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
-    sForm.token.value = ''; setSyncState(''); syncStatus('Sync is off. Your Gist was kept.');
+    sync = { token: '', repo: sync.repo, last: 0 }; localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
+    sForm.token.value = ''; setSyncState(''); syncStatus('Sync is off on this device. Your data repository was kept.'); showFeedStatus();
   });
   $('#exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ v: 1, saved: now(), items }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ v: 2, saved: now(), items }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `claude-board-${new Date().toISOString().slice(0, 10)}.json`;
