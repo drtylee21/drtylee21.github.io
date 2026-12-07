@@ -134,7 +134,9 @@
   /* ---------- sections ---------- */
   section.group { margin-top: 18px; }
   .group-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
-  .group-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--ink); }
+  .group-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .tray .group-head { flex-wrap: wrap; row-gap: 6px; }
+  @media (max-width: 600px) { .tray .hint { order: 3; margin-left: 0; flex-basis: 100%; } .tray .bulk { margin-left: auto; } }
   .count { font-size: 12px; font-weight: 650; color: var(--ink-2); background: rgba(255,252,246,.6); border-radius: 99px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
   .hint { margin-left: auto; font-size: 12px; color: var(--ink-2); }
   .tray {
